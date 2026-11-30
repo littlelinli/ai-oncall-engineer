@@ -1,80 +1,124 @@
-# Cost Estimate
+# Стоимость
 
-Region eu-north-1 (Stockholm), AWS on-demand prices as of 2026-10-28 (from the AWS Pricing API).
-Month = 730 hours, everything runs 24/7. Paid account with no 12-month Free Tier; the always-free
-Lambda limits (1M requests and 400,000 GB-s per month) apply to every account.
-Gemini API and Telegram are not included (not AWS).
+Регион eu-north-1 (Стокгольм), цены AWS on-demand на 28.10.2026 (AWS Pricing API).
+Месяц = 730 часов, всё работает круглосуточно. Telegram бесплатный и сюда не входит;
+внешних ИИ-API нет: модели работают в нашем аккаунте.
 
-## Summary
+Аккаунт команды платный, без 12-месячного Free Tier. Для всех аккаунтов действуют бессрочные
+бесплатные лимиты (Always Free), они учтены ниже.
 
-Cost = **platform ≈ $13.8** (fixed) + **≈ $2.5 per connected client server**.
+## Итог
 
-| Connected servers | 0 | 1 | 10 | 50 | 100 |
+Стоимость = **платформа** (не зависит от клиентов) + **≈ $2,5 за каждый подключённый сервер**.
+
+| Подключено серверов | 0 | 1 | 10 | 50 | 100 |
 |---|---|---|---|---|---|
-| Per month | $13.8 | $16.3 | $38.8 | $138.8 | $263.8 |
+| dev (с демо-сервером), в месяц | $14,9 | $17,4 | $39,9 | $139,9 | $264,9 |
+| prod (без демо-сервера), в месяц | $1,2 | $3,7 | $26,2 | $126,2 | $251,2 |
 
-The platform cost is almost entirely the demo server. API, Lambda, tables and S3 cost cents
-at our load: they are billed per request, not per hour.
+Почти вся стоимость платформы в dev приходится на демо-сервер ShopSim. Lambda, API, таблицы
+и S3 оплачиваются за вызовы и при нашей нагрузке стоят центы.
 
-## Platform (24/7)
+## Платформа (dev)
 
-| Resource | Price | Per month |
+| Ресурс | Цена | В месяц |
 |---|---|---|
-| Demo server EC2 t3.micro | $0.0108 / hour | $7.88 |
-| Demo server Elastic IP | $0.005 / hour | $3.65 |
-| EBS gp3 disk, 8 GB | $0.0836 / GB-month | $0.67 |
-| Demo server metrics: CWAgent cpu, mem, disk + DemoApp/AppErrors | 4 × $0.30 | $1.20 |
-| Alarms app-errors, cpu-high, disk-high | 3 × $0.10 | $0.30 |
-| CloudWatch Logs (app and Lambda, < 0.1 GB) | $0.54 / GB | < $0.05 |
-| Lambda, API Gateway, DynamoDB, S3, SNS with no clients | per request | < $0.05 |
-| **Total** | | **≈ $13.8** |
+| Демо-сервер EC2 t3.micro | $0,0108 / час | $7,88 |
+| Elastic IP демо-сервера | $0,005 / час | $3,65 |
+| Диск EBS gp3, 8 ГБ | $0,0836 / ГБ-месяц | $0,67 |
+| Метрики демо-сервера (CWAgent cpu, mem, disk + DemoApp/AppErrors) | 4 × $0,30 | $1,20 |
+| Алармы демо-сервера | 3 × $0,10 | $0,30 |
+| Алармы платформы `kezekshi-ops-*` (9 Lambda) | 9 × $0,10 | $0,90 |
+| ECR: образы `kezekshi-ml` и `kezekshi-llm` (≈ 1 ГБ) | $0,10 / ГБ-месяц | ≈ $0,10 |
+| S3: файлы LLM-модели (2 × 1,1 ГБ) и датасет | ≈ $0,023 / ГБ-месяц | ≈ $0,06 |
+| CloudWatch Logs (< 0,1 ГБ) | $0,54 / ГБ | < $0,05 |
+| Lambda, API Gateway, DynamoDB, SNS, CloudFront без клиентов | за вызовы | < $0,05 |
+| SSM Parameter Store (стандартный параметр), AWS Budgets | бесплатно | $0 |
+| **Итого** | | **≈ $14,9** |
 
-## One connected client server
+**Prod** не создаёт демо-сервер, его IP, диск, метрики и алармы (`enable_ec2 = false`,
+`keep_demo_ip = false`): остаётся ≈ $1,2 в месяц.
 
-The agent sends 1 request per minute = 43,800 requests per month.
+## Один подключённый сервер клиента
 
-| Resource | Calculation | Per month |
+Агент отправляет 1 запрос в минуту = 43 800 запросов в месяц.
+
+| Ресурс | Расчёт | В месяц |
 |---|---|---|
-| Metrics CpuPercent, MemPercent, DiskPercent, ErrorCount, Heartbeat | 5 × $0.30 | $1.50 |
-| PutMetricData requests (1 call for all 5 metrics) | 43,800 × $0.01 / 1000 | $0.44 |
-| Alarms per server: cpu-high, disk-high, app-errors, server-down | 4 × $0.10 | $0.40 |
-| API Gateway HTTP API | 43,800 × $1.06 / million | $0.05 |
-| DynamoDB: key lookup + online status | 43,800 × ($0.13 + $0.67) / million | $0.04 |
-| Lambda /ingest (128 MB, ~100 ms) | free up to ~22 servers, then | $0.02 |
-| /ingest logs and server errors | ~30 MB × $0.54 / GB | $0.02 |
-| **Total** | | **≈ $2.5** |
+| Метрики CpuPercent, MemPercent, DiskPercent, ErrorCount, Heartbeat | 5 × $0,30 | $1,50 |
+| Запросы PutMetricData (один вызов на все метрики) | 43 800 × $0,01 / 1000 | $0,44 |
+| Алармы сервера: cpu-high, disk-high, app-errors, server-down | 4 × $0,10 | $0,40 |
+| API Gateway HTTP API | 43 800 × $1,06 / млн | $0,05 |
+| DynamoDB: поиск ключа + статус online | 43 800 × ($0,13 + $0,67) / млн | $0,04 |
+| Lambda /ingest (128 МБ, ~100 мс) | бесплатно примерно до 22 серверов, дальше | $0,02 |
+| Логи /ingest и ошибки сервера | ~30 МБ × $0,54 / ГБ | $0,02 |
+| **Итого** | | **≈ $2,5** |
 
-Incident analysis (incident-analyzer) runs only when an alarm fires and costs a fraction of a cent;
-the main cost per incident is the Gemini request.
+Агент v2 с проверкой приложения добавляет до 4 метрик и 4 алармов (≈ +$1,6 за сервер).
 
-## How to lower the per-server cost
+## Один инцидент
 
-Over 90% of the per-server cost is CloudWatch: metrics ($1.50), PutMetricData requests ($0.44) and alarms ($0.40).
+Анализ запускается только по аларму. Самая тяжёлая часть, своя LLM: Lambda 3008 МБ (2,94 ГБ).
+Пример: при 20 секундах на ответ это 2,94 × 20 ≈ 59 ГБ·с, то есть ≈ $0,001 по полной цене.
+Бесплатных 400 000 ГБ·с в месяц хватает примерно на 6 700 таких вызовов. Точное время ответа
+берётся из логов `kezekshi-llm` (поле `seconds`), см. замеры в отчёте.
 
-- Send all 5 metrics in **one** PutMetricData call (already done): 5 separate calls would cost
-  $2.19 instead of $0.44.
-- With many clients, thresholds (CPU > 80% etc.) can be checked directly in the /ingest Lambda,
-  keeping the latest values in DynamoDB. A server then costs ≈ $0.15 per month, but we lose
-  CloudWatch graphs and alarms and have to write the alerting logic ourselves. For the MVP we keep CloudWatch.
-- Metrics get cheaper on their own: after 10,000 metrics (~2,500 servers) the price drops from $0.30 to $0.10.
+## Бесплатные лимиты (Always Free)
 
-## The demo server can be turned off
+| Сервис | Бесплатно в месяц | Наше потребление (dev, 0–1 сервер) |
+|---|---|---|
+| Lambda | 1 млн запросов и 400 000 ГБ·с | ~45 000 запросов (/ingest) + 8 640 (прогноз) + инциденты: в лимите |
+| DynamoDB | 25 ГБ хранения (запросы on-demand оплачиваются) | < 0,1 ГБ |
+| CloudWatch | 10 метрик, 10 алармов, 5 ГБ логов | метрик и алармов больше 10, логов < 0,1 ГБ |
+| SNS | 1 млн публикаций, 1000 писем | единицы писем |
+| CloudFront | 1 ТБ трафика, 10 млн запросов | единицы МБ |
+| API Gateway HTTP API | 1 млн вызовов, только 12 месяцев (у нас не действует) | ~45 000 |
 
-`scripts/demo-down` stops the demo server (EC2 is not billed; disk, IP and everything else
-stay), `scripts/demo-up` starts it again with the same IP. The platform then costs ≈ $4.6 per month
-instead of $13.8. Client servers are not affected: API and Lambda always run.
+Вывод: в бесплатные лимиты не укладываются демо-сервер EC2 (с IP и диском) и метрики с
+алармами CloudWatch. Без демо-сервера (prod) платформа стоит около доллара в месяц,
+а каждый сервер клиента в основном платит за метрики CloudWatch.
 
-## Price sources
+## Прогноз на 100 и 1000 серверов
 
-| Service | Price |
+| | 100 серверов | 1000 серверов |
+|---|---|---|
+| Метрики (500 / 5000 шт. по $0,30) | $150 | $1500 |
+| PutMetricData | $44 | $438 |
+| Алармы (400 / 4000) | $40 | $400 |
+| API Gateway + DynamoDB + Lambda + логи | ≈ $13 | ≈ $130 |
+| Платформа prod | $1,2 | $1,2 |
+| **Итого** | **≈ $248** | **≈ $2470** |
+
+На 1000 серверов цены метрик ещё не падают: скидка ($0,10 вместо $0,30) начинается после
+10 000 метрик (≈ 2000 серверов).
+
+## Как снизить стоимость
+
+1. **Выключать демо-сервер** между показами: `scripts/demo-down.sh` останавливает EC2
+   (он не тарифицируется, диск, IP и агент остаются), `scripts/demo-up.sh` запускает с тем же IP.
+   Метрики демо-сервера тоже перестают приходить, и платформа dev стоит ≈ $5,8 вместо $14,9.
+2. **Один вызов PutMetricData** на все метрики сервера (уже сделано): 5 отдельных вызовов
+   стоили бы $2,19 вместо $0,44.
+3. **Проверка порогов в самой Lambda /ingest** вместо алармов CloudWatch при большом числе
+   клиентов: сервер обойдётся ≈ $0,15 в месяц, но пропадут графики CloudWatch и логику
+   оповещений придётся писать самим. Для MVP оставляем CloudWatch.
+4. **Бюджет с оповещением** (модуль `monitoring`) пишет на почту при 80 % месячного лимита.
+
+## Источники цен
+
+| Сервис | Цена |
 |---|---|
-| EC2 t3.micro Linux | $0.0108 / hour |
-| Public IPv4 (idle or in use) | $0.005 / hour |
-| EBS gp3 | $0.0836 / GB-month |
-| CloudWatch: custom metric (first 10,000) | $0.30 / month |
-| CloudWatch: standard alarm | $0.10 / month |
-| CloudWatch: PutMetricData | $0.01 / 1000 requests |
-| CloudWatch Logs: ingestion | $0.54 / GB |
-| API Gateway HTTP API | $1.06 / million requests |
-| DynamoDB on-demand: write / read | $0.67 / $0.1345 per million |
-| Lambda: requests / compute | $0.20 per million / $0.0000166667 per GB-s |
+| EC2 t3.micro Linux | $0,0108 / час |
+| Публичный IPv4 (свободный или занятый) | $0,005 / час |
+| EBS gp3 | $0,0836 / ГБ-месяц |
+| CloudWatch: метрика (первые 10 000) | $0,30 / месяц |
+| CloudWatch: стандартный аларм | $0,10 / месяц |
+| CloudWatch: PutMetricData | $0,01 / 1000 запросов |
+| CloudWatch Logs: приём | $0,54 / ГБ |
+| API Gateway HTTP API | $1,06 / млн запросов |
+| DynamoDB on-demand: запись / чтение | $0,67 / $0,1345 за млн |
+| Lambda: запросы / вычисления | $0,20 за млн / $0,0000166667 за ГБ·с |
+| ECR: хранение образов | $0,10 / ГБ-месяц |
+
+Бесплатные лимиты: https://aws.amazon.com/free/ и
+https://docs.aws.amazon.com/awsaccountbilling/latest/aboutv2/tracking-free-tier-usage.html
