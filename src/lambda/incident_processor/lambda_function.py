@@ -792,5 +792,11 @@ def lambda_handler(event, context):
         except Exception as e:
             print(f"{notify.__name__} failed: {e}")
 
+    # Замер для отчёта: сколько секунд прошло от перехода аларма в ALARM до отправки уведомлений.
+    # Logs Insights: filter ispresent(timing.alarm_to_notify_s) | stats pct(timing.alarm_to_notify_s, 50)
+    print(json.dumps({"timing": {"alarm_to_notify_s": round(time.time() - alarm_time_ts, 1),
+                                 "alarm_type": analysis["alarm_type"],
+                                 "text_source": incident["text_source"]}}))
+
     print(json.dumps(incident, ensure_ascii=False, default=str))
     return incident
