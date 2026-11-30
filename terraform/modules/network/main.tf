@@ -1,24 +1,27 @@
+# Сеть демо-сервера: VPC, одна публичная подсеть, интернет-шлюз, security group
+# и постоянный публичный IP (Elastic IP).
+
 data "aws_availability_zones" "available" {
   state = "available"
 }
 
 resource "aws_vpc" "main" {
-  cidr_block           = "10.20.0.0/16"
+  cidr_block           = var.vpc_cidr
   enable_dns_hostnames = true
-  tags                 = { Name = "incident-demo" }
+  tags                 = { Name = var.name }
 }
 
 resource "aws_internet_gateway" "main" {
   vpc_id = aws_vpc.main.id
-  tags   = { Name = "incident-demo" }
+  tags   = { Name = var.name }
 }
 
 resource "aws_subnet" "public" {
   vpc_id                  = aws_vpc.main.id
-  cidr_block              = "10.20.1.0/24"
+  cidr_block              = var.public_subnet_cidr
   availability_zone       = data.aws_availability_zones.available.names[0]
   map_public_ip_on_launch = true
-  tags                    = { Name = "incident-demo-public" }
+  tags                    = { Name = "${var.name}-public" }
 }
 
 resource "aws_route_table" "public" {
@@ -29,7 +32,7 @@ resource "aws_route_table" "public" {
     gateway_id = aws_internet_gateway.main.id
   }
 
-  tags = { Name = "incident-demo-public" }
+  tags = { Name = "${var.name}-public" }
 }
 
 resource "aws_route_table_association" "public" {
@@ -39,7 +42,7 @@ resource "aws_route_table_association" "public" {
 
 # No SSH: connect to the instance with SSM Session Manager
 resource "aws_security_group" "app" {
-  name        = "incident-demo-app"
+  name        = "${var.name}-app"
   description = "Demo app"
   vpc_id      = aws_vpc.main.id
 
@@ -57,4 +60,15 @@ resource "aws_security_group" "app" {
     protocol    = "-1"
     cidr_blocks = ["0.0.0.0/0"]
   }
+}
+
+# Fixed public IP: survives stop/start and demo-down/demo-up.
+# While unattached it costs the same $0.005/h as a public IPv4, so prod (no demo server) skips it.
+resource "aws_eip" "app" {
+  count = var.create_eip ? 1 : 0
+
+  domain = "vpc"
+  tags   = { Name = "${var.name}-app" }
+
+  depends_on = [aws_internet_gateway.main]
 }

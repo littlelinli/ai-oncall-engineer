@@ -10,8 +10,6 @@ locals {
   install_sh_marker = "$${KEZEKSHI_DEFAULT_INGEST_URL:-}"
 }
 
-data "aws_caller_identity" "current" {}
-
 resource "aws_s3_bucket" "agent" {
   bucket = "kezekshi-agent-${data.aws_caller_identity.current.account_id}"
 }

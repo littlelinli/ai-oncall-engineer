@@ -26,6 +26,6 @@ data "aws_iam_policy_document" "dataset_upload" {
 
 resource "aws_iam_role_policy" "dataset_upload" {
   name   = "shopsim-dataset-upload"
-  role   = aws_iam_role.app.id
+  role   = module.compute.role_id
   policy = data.aws_iam_policy_document.dataset_upload.json
 }

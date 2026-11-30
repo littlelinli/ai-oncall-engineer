@@ -11,13 +11,24 @@ variable "project_name" {
 }
 
 variable "environment" {
-  description = "Environment name (dev or prod)"
+  description = "Environment name (dev or prod), see envs/README.md"
   type        = string
   default     = "dev"
+
+  validation {
+    condition     = contains(["dev", "prod"], var.environment)
+    error_message = "environment must be dev or prod."
+  }
 }
 
 variable "enable_ec2" {
   description = "Create the EC2 demo app (the only part that costs money while running)"
+  type        = bool
+  default     = true
+}
+
+variable "keep_demo_ip" {
+  description = "Keep the demo server Elastic IP even when enable_ec2 = false (false in prod)"
   type        = bool
   default     = true
 }
@@ -34,16 +45,8 @@ variable "app_port" {
   default     = 8080
 }
 
-# Secrets: set them in envs/dev.tfvars (not in git) or as TF_VAR_* env variables
-# Not used any more: incident-analyzer explains incidents with its own rules (explain.py).
-# Kept so that old dev.tfvars files still work. Remove together with the line in tfvars.
-variable "gemini_api_key" {
-  description = "Deprecated, not used"
-  type        = string
-  sensitive   = true
-  default     = ""
-}
-
+# Secrets: set them in envs/<env>.tfvars (not in git) or as TF_VAR_* env variables.
+# The bot token is stored in SSM Parameter Store (SecureString), see main.tf.
 variable "telegram_bot_token" {
   description = "Telegram bot token for incident messages"
   type        = string
@@ -113,4 +116,16 @@ variable "site_bucket_name" {
   description = "S3 bucket of the Kezekshi website (must be globally unique; change it on a new account)"
   type        = string
   default     = "kezekshi-dashboard-alikhan"
+}
+
+variable "ops_alert_emails" {
+  description = "Team emails for platform alarms (Lambda errors) and budget alerts"
+  type        = list(string)
+  default     = []
+}
+
+variable "monthly_budget_usd" {
+  description = "Monthly AWS budget in USD for the budget alert; 0 = no budget"
+  type        = number
+  default     = 20
 }

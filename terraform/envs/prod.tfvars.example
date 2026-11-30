@@ -1,0 +1,19 @@
+# Окружение prod: отдельный аккаунт AWS (новый аккаунт для диплома), только платформа
+# для реальных серверов клиентов. Демо-сервер не нужен: это убирает EC2 и почти всю
+# постоянную стоимость. Скопируйте в envs/prod.tfvars и впишите настоящие значения.
+aws_region   = "eu-north-1"
+project_name = "ai-oncall-engineer"
+environment  = "prod"
+
+enable_ec2   = false # без демо-сервера ShopSim
+keep_demo_ip = false # и без Elastic IP ($3.6 в месяц)
+auto_fix   = false
+
+site_bucket_name   = "kezekshi-site-prod-CHANGE-ME" # имя S3 уникально во всём мире
+monthly_budget_usd = 10
+
+# Secrets: real values only in envs/prod.tfvars. Лучше отдельный бот для prod.
+telegram_bot_token = "123456:ABC..."
+telegram_chat_id   = "-100123456789"
+alert_emails       = ["team@example.com"]
+ops_alert_emails   = ["team@example.com"]

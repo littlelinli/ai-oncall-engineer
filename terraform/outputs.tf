@@ -10,43 +10,43 @@ output "environment" {
 
 output "instance_id" {
   description = "Demo app EC2 instance (connect with: aws ssm start-session --target <id>)"
-  value       = one(aws_instance.app[*].id)
+  value       = module.compute.instance_id
 }
 
 output "instance_public_ip" {
   description = "Public IP of the demo app (Elastic IP, does not change)"
-  value       = aws_eip.app.public_ip
+  value       = module.network.app_public_ip
 }
 
 output "app_url" {
   description = "Demo app URL"
-  value       = var.enable_ec2 ? "http://${aws_eip.app.public_ip}:${var.app_port}" : null
+  value       = var.enable_ec2 ? "http://${module.network.app_public_ip}:${var.app_port}" : null
 }
 
 output "subnet_id" {
   description = "Public subnet"
-  value       = aws_subnet.public.id
+  value       = module.network.public_subnet_id
 }
 
 output "security_group_id" {
   description = "Security group of the demo app"
-  value       = aws_security_group.app.id
+  value       = module.network.app_security_group_id
 }
 
 output "ec2_role_name" {
   description = "IAM role of the demo app instance"
-  value       = aws_iam_role.app.name
+  value       = module.compute.role_name
 }
 
 output "incidents_table_name" {
   description = "DynamoDB table with incident history"
-  value       = aws_dynamodb_table.incidents.name
+  value       = module.database.table_names["incidents"]
 }
 
 
 output "incidents_table_arn" {
   description = "DynamoDB table ARN (for Lambda IAM policies)"
-  value       = aws_dynamodb_table.incidents.arn
+  value       = module.database.table_arns["incidents"]
 }
 
 output "register_url" {
@@ -66,12 +66,12 @@ output "agent_install_url" {
 
 output "servers_table_name" {
   description = "DynamoDB table with connected servers"
-  value       = aws_dynamodb_table.servers.name
+  value       = module.database.table_names["servers"]
 }
 
 output "site_url" {
   description = "Kezekshi website (HTTPS)"
-  value       = "https://${aws_cloudfront_distribution.site.domain_name}"
+  value       = module.site.url
 }
 
 output "account_api_url" {
@@ -92,4 +92,19 @@ output "api_url" {
 output "dataset_bucket" {
   description = "Private bucket with the ShopSim dataset for ML"
   value       = aws_s3_bucket.dataset.bucket
+}
+
+output "vpc_id" {
+  description = "VPC of the demo server"
+  value       = module.network.vpc_id
+}
+
+output "ops_alerts_topic_arn" {
+  description = "SNS topic with platform alarms (Lambda errors)"
+  value       = module.monitoring.alerts_topic_arn
+}
+
+output "telegram_token_parameter" {
+  description = "SSM parameter with the Telegram bot token"
+  value       = aws_ssm_parameter.telegram_bot_token.name
 }

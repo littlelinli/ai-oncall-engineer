@@ -7,24 +7,6 @@ locals {
   ingest_url   = "${aws_apigatewayv2_api.servers.api_endpoint}/ingest"
 }
 
-# One item per connected server. Key = sha256 of the agent key (the key itself is not stored)
-resource "aws_dynamodb_table" "servers" {
-  name         = "incident-demo-servers"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "key_hash"
-
-  attribute {
-    name = "key_hash"
-    type = "S"
-  }
-
-  # /register sets ttl = now + 1 day, the first /ingest removes it
-  ttl {
-    attribute_name = "ttl"
-    enabled        = true
-  }
-}
-
 # Agent errors (filled by the /ingest Lambda, one log stream per server)
 resource "aws_cloudwatch_log_group" "servers" {
   name              = "/kezekshi/servers"
@@ -54,7 +36,7 @@ data "aws_iam_policy_document" "register" {
   statement {
     sid       = "AddServer"
     actions   = ["dynamodb:PutItem"]
-    resources = [aws_dynamodb_table.servers.arn]
+    resources = [module.database.table_arns["servers"]]
   }
 }
 
@@ -81,7 +63,7 @@ resource "aws_lambda_function" "register" {
 
   environment {
     variables = {
-      TABLE_NAME  = aws_dynamodb_table.servers.name
+      TABLE_NAME  = module.database.table_names["servers"]
       INSTALL_URL = local.agent_install_url
       INGEST_URL  = local.ingest_url
     }
@@ -113,7 +95,7 @@ data "aws_iam_policy_document" "ingest" {
   statement {
     sid       = "CheckKeyAndMarkOnline"
     actions   = ["dynamodb:GetItem", "dynamodb:UpdateItem"]
-    resources = [aws_dynamodb_table.servers.arn]
+    resources = [module.database.table_arns["servers"]]
   }
 
   # PutMetricData has no resource-level permissions, so it is limited by namespace
@@ -166,7 +148,7 @@ resource "aws_lambda_function" "ingest" {
 
   environment {
     variables = {
-      TABLE_NAME        = aws_dynamodb_table.servers.name
+      TABLE_NAME        = module.database.table_names["servers"]
       METRICS_NAMESPACE = var.servers_metrics_namespace
       SERVERS_LOG_GROUP = aws_cloudwatch_log_group.servers.name
       ALARM_PREFIX      = var.alarm_prefix

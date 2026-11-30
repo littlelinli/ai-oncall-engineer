@@ -9,26 +9,6 @@ data "archive_file" "predictor" {
   excludes    = ["__pycache__"]
 }
 
-resource "aws_dynamodb_table" "predictions" {
-  name         = "kezekshi-predictions"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "server_id"
-  range_key    = "ts"
-
-  attribute {
-    name = "server_id"
-    type = "S"
-  }
-  attribute {
-    name = "ts"
-    type = "S"
-  }
-  ttl {
-    attribute_name = "expires_at"
-    enabled        = true
-  }
-}
-
 resource "aws_iam_role" "predictor" {
   name               = "kezekshi-predictor-role"
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
@@ -47,11 +27,11 @@ data "aws_iam_policy_document" "predictor" {
   }
   statement {
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem"]
-    resources = [aws_dynamodb_table.predictions.arn]
+    resources = [module.database.table_arns["predictions"]]
   }
   statement {
     actions   = ["dynamodb:Scan"]
-    resources = [aws_dynamodb_table.servers.arn]
+    resources = [module.database.table_arns["servers"]]
   }
   # neural network forecast (ml.tf)
   statement {
@@ -61,7 +41,7 @@ data "aws_iam_policy_document" "predictor" {
   # owner's Telegram chat (recipients.py)
   statement {
     actions   = ["dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.users.arn]
+    resources = [module.database.table_arns["users"]]
   }
 }
 
@@ -88,15 +68,15 @@ resource "aws_lambda_function" "predictor" {
 
   environment {
     variables = {
-      PREDICTIONS_TABLE  = aws_dynamodb_table.predictions.name
-      SERVERS_TABLE      = aws_dynamodb_table.servers.name
+      PREDICTIONS_TABLE  = module.database.table_names["predictions"]
+      SERVERS_TABLE      = module.database.table_names["servers"]
       METRICS_NAMESPACE  = var.servers_metrics_namespace
       FORECAST_NAMESPACE = "${var.servers_metrics_namespace}/Forecast"
-      TELEGRAM_BOT_TOKEN = var.telegram_bot_token
+      TELEGRAM_TOKEN_PARAM = aws_ssm_parameter.telegram_bot_token.name
       TELEGRAM_CHAT_ID   = var.telegram_chat_id
-      USERS_TABLE        = aws_dynamodb_table.users.name
+      USERS_TABLE        = module.database.table_names["users"]
       ML_FUNCTION        = aws_lambda_function.ml.function_name
-      SITE_URL           = "https://${aws_cloudfront_distribution.site.domain_name}"
+      SITE_URL           = module.site.url
     }
   }
 

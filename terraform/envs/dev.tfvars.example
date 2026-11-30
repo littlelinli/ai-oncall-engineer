@@ -1,10 +1,18 @@
+# Окружение dev: текущий учебный аккаунт AWS, демо-сервер ShopSim включён.
+# Скопируйте в envs/dev.tfvars (игнорируется git) и впишите настоящие значения.
 aws_region   = "eu-north-1"
 project_name = "ai-oncall-engineer"
 environment  = "dev"
-enable_ec2   = true
 
-# Secrets: put real values only in envs/dev.tfvars (ignored by git)
-gemini_api_key     = "your-gemini-key"
+enable_ec2  = true # демо-сервер ShopSim для сбоев и сбора датасета
+app_running = true
+auto_fix    = false
+
+site_bucket_name   = "kezekshi-dashboard-alikhan"
+monthly_budget_usd = 20
+
+# Secrets: real values only in envs/dev.tfvars
 telegram_bot_token = "123456:ABC..."
 telegram_chat_id   = "-100123456789"
-alert_emails       = ["you@example.com"]
+alert_emails       = ["you@example.com"] # письма об инцидентах
+ops_alert_emails   = ["you@example.com"] # ошибки Lambda и бюджет

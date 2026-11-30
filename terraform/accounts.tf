@@ -93,22 +93,6 @@ resource "aws_sns_topic" "user_alerts" {
 
 # ---------- пользователи: язык, Telegram, одноразовые ссылки привязки ----------
 
-resource "aws_dynamodb_table" "users" {
-  name         = "kezekshi-users"
-  billing_mode = "PAY_PER_REQUEST"
-  hash_key     = "user_id" # sub из Cognito; "link#<код>" для ссылок привязки Telegram
-
-  attribute {
-    name = "user_id"
-    type = "S"
-  }
-
-  ttl {
-    attribute_name = "ttl"
-    enabled        = true
-  }
-}
-
 # ---------- проверка входа на API Gateway ----------
 
 resource "aws_apigatewayv2_authorizer" "cognito" {
@@ -146,17 +130,17 @@ data "aws_iam_policy_document" "account" {
   statement {
     sid       = "Servers"
     actions   = ["dynamodb:Scan", "dynamodb:DeleteItem"]
-    resources = [aws_dynamodb_table.servers.arn]
+    resources = [module.database.table_arns["servers"]]
   }
   statement {
     sid       = "Users"
     actions   = ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem"]
-    resources = [aws_dynamodb_table.users.arn]
+    resources = [module.database.table_arns["users"]]
   }
   statement {
     sid       = "ReadIncidentsAndForecasts"
     actions   = ["dynamodb:Scan", "dynamodb:Query"]
-    resources = [aws_dynamodb_table.incidents.arn, aws_dynamodb_table.predictions.arn]
+    resources = [module.database.table_arns["incidents"], module.database.table_arns["predictions"]]
   }
   # GetMetricData has no resource-level permissions
   statement {
@@ -205,13 +189,13 @@ resource "aws_lambda_function" "account" {
 
   environment {
     variables = {
-      SERVERS_TABLE      = aws_dynamodb_table.servers.name
-      USERS_TABLE        = aws_dynamodb_table.users.name
-      INCIDENTS_TABLE    = aws_dynamodb_table.incidents.name
-      PREDICTIONS_TABLE  = aws_dynamodb_table.predictions.name
+      SERVERS_TABLE      = module.database.table_names["servers"]
+      USERS_TABLE        = module.database.table_names["users"]
+      INCIDENTS_TABLE    = module.database.table_names["incidents"]
+      PREDICTIONS_TABLE  = module.database.table_names["predictions"]
       METRICS_NAMESPACE  = var.servers_metrics_namespace
       ALARM_PREFIX          = var.alarm_prefix
-      TELEGRAM_BOT_TOKEN    = var.telegram_bot_token
+      TELEGRAM_TOKEN_PARAM  = aws_ssm_parameter.telegram_bot_token.name
       USER_ALERTS_TOPIC_ARN = aws_sns_topic.user_alerts.arn
     }
   }
@@ -266,12 +250,12 @@ data "aws_iam_policy_document" "telegram" {
   statement {
     sid       = "Users"
     actions   = ["dynamodb:GetItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Scan"]
-    resources = [aws_dynamodb_table.users.arn]
+    resources = [module.database.table_arns["users"]]
   }
   statement {
     sid       = "Servers"
     actions   = ["dynamodb:Scan"]
-    resources = [aws_dynamodb_table.servers.arn]
+    resources = [module.database.table_arns["servers"]]
   }
 }
 
@@ -298,11 +282,11 @@ resource "aws_lambda_function" "telegram" {
 
   environment {
     variables = {
-      USERS_TABLE        = aws_dynamodb_table.users.name
-      SERVERS_TABLE      = aws_dynamodb_table.servers.name
-      TELEGRAM_BOT_TOKEN = var.telegram_bot_token
+      USERS_TABLE        = module.database.table_names["users"]
+      SERVERS_TABLE      = module.database.table_names["servers"]
+      TELEGRAM_TOKEN_PARAM = aws_ssm_parameter.telegram_bot_token.name
       WEBHOOK_SECRET     = local.telegram_webhook_secret
-      SITE_URL           = "https://${aws_cloudfront_distribution.site.domain_name}"
+      SITE_URL           = module.site.url
     }
   }
 
