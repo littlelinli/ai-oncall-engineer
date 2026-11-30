@@ -1,0 +1,68 @@
+Инструмент: CloudWatch Logs Insights, период: последние 14 дн., регион eu-north-1, Mon Nov 30 07:13:23 PM UTC 2026
+
+== Длительность Lambda (строки REPORT): число вызовов, p50, p95, максимум, мс
+incident-analyzer:
+  calls	168
+  p50_ms	990.8382
+  p95_ms	44562.5263
+  max_ms	51242.82
+kezekshi-llm:
+  calls	101
+  p50_ms	9618.2254
+  p95_ms	42816.0604
+  max_ms	47704.04
+kezekshi-ml:
+  calls	4219
+  p50_ms	2.6499
+  p95_ms	4.0483
+  max_ms	341.92
+kezekshi-ingest:
+  calls	30093
+  p50_ms	288.3481
+  p95_ms	431.3704
+  max_ms	1103.26
+kezekshi-api:
+  calls	264
+  p50_ms	123.1735
+  p95_ms	737.082
+  max_ms	906.32
+kezekshi-predictor:
+  calls	2354
+  p50_ms	1788.7208
+  p95_ms	2510.1219
+  max_ms	4197.9
+kezekshi-account:
+  calls	1291
+  p50_ms	92.8268
+  p95_ms	160.0462
+  max_ms	399.95
+
+== Холодные старты (есть Init Duration): сколько и сколько длится инициализация, мс
+incident-analyzer:
+  cold_starts	69
+  init_p50_ms	537.61
+  init_max_ms	836.38
+kezekshi-llm:
+  cold_starts	38
+  init_p50_ms	380.68
+  init_max_ms	548.8
+kezekshi-ml:
+  cold_starts	90
+  init_p50_ms	342.47
+  init_max_ms	2649.84
+kezekshi-ingest:
+  cold_starts	252
+  init_p50_ms	425.3762
+  init_max_ms	1228.51
+
+== Генерация своей LLM глазами анализатора (поле llm.seconds), с
+  calls	40
+  p50_s	31.3
+  p95_s	45.2
+  max_s	47.7
+
+== От перехода аларма в ALARM до отправки уведомлений (timing.alarm_to_notify_s), с
+   (поле есть в инцидентах после обновления анализатора)
+  нет данных за период
+   по источнику текста (llm или шаблон):
+  нет данных за период
