@@ -7,16 +7,6 @@ data "archive_file" "incident_analyzer" {
   output_path = "${path.module}/build/incident_analyzer.zip"
 }
 
-data "aws_iam_policy_document" "lambda_assume" {
-  statement {
-    actions = ["sts:AssumeRole"]
-    principals {
-      type        = "Service"
-      identifiers = ["lambda.amazonaws.com"]
-    }
-  }
-}
-
 resource "aws_iam_role" "incident_analyzer" {
   name               = "incident-demo-incident-analyzer"
   assume_role_policy = data.aws_iam_policy_document.lambda_assume.json
@@ -39,7 +29,7 @@ data "aws_iam_policy_document" "incident_analyzer" {
   statement {
     sid       = "AutoFixDemoServer"
     actions   = ["ssm:SendCommand"]
-    resources = concat(aws_instance.app[*].arn, ["arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript"])
+    resources = concat(module.compute.instance_arns, ["arn:aws:ssm:${var.aws_region}::document/AWS-RunShellScript"])
   }
 
   # GetCommandInvocation does not support resource-level permissions
@@ -60,7 +50,7 @@ data "aws_iam_policy_document" "incident_analyzer" {
   statement {
     sid       = "WriteIncidents"
     actions   = ["dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:GetItem", "dynamodb:Scan"]
-    resources = [aws_dynamodb_table.incidents.arn]
+    resources = [module.database.table_arns["incidents"]]
   }
 
   # Cause classifier (neural network, ml.tf)
@@ -74,12 +64,12 @@ data "aws_iam_policy_document" "incident_analyzer" {
   statement {
     sid       = "FindOwner"
     actions   = ["dynamodb:Scan"]
-    resources = [aws_dynamodb_table.servers.arn]
+    resources = [module.database.table_arns["servers"]]
   }
   statement {
     sid       = "OwnerTelegram"
     actions   = ["dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.users.arn]
+    resources = [module.database.table_arns["users"]]
   }
 
   # "ML-агент предупреждал об этом за N мин": warning records of kezekshi-predictor
@@ -132,10 +122,10 @@ resource "aws_lambda_function" "incident_analyzer" {
 
   environment {
     variables = {
-      INSTANCE_ID        = try(aws_instance.app[0].id, "unknown")
-      TABLE_NAME         = aws_dynamodb_table.incidents.name
+      INSTANCE_ID        = coalesce(module.compute.instance_id, "unknown")
+      TABLE_NAME         = module.database.table_names["incidents"]
       SNS_TOPIC_ARN      = aws_sns_topic.incident_alerts.arn
-      TELEGRAM_BOT_TOKEN = var.telegram_bot_token
+      TELEGRAM_TOKEN_PARAM = aws_ssm_parameter.telegram_bot_token.name
       TELEGRAM_CHAT_ID   = var.telegram_chat_id
       SERVERS_LOG_GROUP  = aws_cloudwatch_log_group.servers.name
       METRICS_NAMESPACE  = var.servers_metrics_namespace
@@ -143,12 +133,12 @@ resource "aws_lambda_function" "incident_analyzer" {
       AUTO_FIX           = var.auto_fix ? "true" : "false"
       PREDICTIONS_TABLE  = "kezekshi-predictions"
       DEMO_SERVER_ID     = var.demo_server_id
-      SERVERS_TABLE         = aws_dynamodb_table.servers.name
-      USERS_TABLE           = aws_dynamodb_table.users.name
+      SERVERS_TABLE         = module.database.table_names["servers"]
+      USERS_TABLE           = module.database.table_names["users"]
       USER_ALERTS_TOPIC_ARN = aws_sns_topic.user_alerts.arn
       ML_FUNCTION           = aws_lambda_function.ml.function_name
       LLM_FUNCTION          = aws_lambda_function.llm.function_name
-      SITE_URL              = "https://${aws_cloudfront_distribution.site.domain_name}"
+      SITE_URL              = module.site.url
     }
   }
 

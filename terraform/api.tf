@@ -23,7 +23,7 @@ data "aws_iam_policy_document" "api" {
   statement {
     sid       = "ReadIncidents"
     actions   = ["dynamodb:Scan", "dynamodb:GetItem"]
-    resources = [aws_dynamodb_table.incidents.arn]
+    resources = [module.database.table_arns["incidents"]]
   }
 }
 
@@ -50,7 +50,7 @@ resource "aws_lambda_function" "api" {
 
   environment {
     variables = {
-      TABLE_NAME     = aws_dynamodb_table.incidents.name
+      TABLE_NAME     = module.database.table_names["incidents"]
       DEMO_SERVER_ID = var.demo_server_id # без входа сайт показывает только демо-сервер
     }
   }

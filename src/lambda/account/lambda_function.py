@@ -23,6 +23,27 @@ import boto3
 from boto3.dynamodb.conditions import Attr, Key
 
 DDB = boto3.resource("dynamodb")
+
+
+_telegram_token = None
+
+
+def telegram_token():
+    """Токен бота из SSM Parameter Store (SecureString, имя в TELEGRAM_TOKEN_PARAM).
+    Читается один раз на холодный старт. TELEGRAM_BOT_TOKEN оставлен для запуска без AWS."""
+    global _telegram_token
+    if _telegram_token is None:
+        name = os.environ.get("TELEGRAM_TOKEN_PARAM")
+        if not name:
+            _telegram_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        else:
+            try:
+                resp = boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)
+                _telegram_token = resp["Parameter"]["Value"]
+            except Exception as e:  # нет прав или параметра: попробуем снова при следующем вызове
+                print(f"SSM: не удалось прочитать токен Telegram: {e}")
+                return ""
+    return _telegram_token
 CW = boto3.client("cloudwatch")
 SNS = boto3.client("sns")
 USER_ALERTS_TOPIC = os.environ.get("USER_ALERTS_TOPIC_ARN", "")
@@ -87,7 +108,7 @@ def public_server(s):
 def bot_username():
     global _bot_username
     if _bot_username is None:
-        token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        token = telegram_token()
         with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/getMe", timeout=5) as r:
             _bot_username = json.loads(r.read())["result"]["username"]
     return _bot_username
@@ -250,7 +271,7 @@ def get_incidents(user_id):
 
 
 def link_telegram(user_id, email):
-    if not os.environ.get("TELEGRAM_BOT_TOKEN"):
+    if not telegram_token():
         return response(503, {"error": "Telegram bot is not configured"})
     code = secrets.token_urlsafe(12)
     USERS.put_item(Item={"user_id": f"link#{code}", "owner": user_id, "ttl": int(time.time()) + LINK_TTL})

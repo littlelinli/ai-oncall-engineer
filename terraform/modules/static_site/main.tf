@@ -1,12 +1,10 @@
-# Сайт Kezekshi: статический сайт в S3 (src/dashboard), снаружи CloudFront с HTTPS
-# (вход по паролю без HTTPS делать нельзя).
-# Адреса API и /register подставляются в assets/config.js автоматически,
-# поэтому на новом аккаунте сайт сразу смотрит на новые адреса.
+# Статический сайт: S3 (website hosting) и CloudFront с HTTPS перед ним.
+# Адреса из var.settings подставляются в assets/config.js при загрузке, поэтому
+# на новом аккаунте сайт сразу смотрит на новые API.
 
 locals {
-  site_dir   = "${path.module}/../src/dashboard"
-  site_files = [for f in fileset(local.site_dir, "**") : f if f != "README.md"]
-  site_types = {
+  files = [for f in fileset(var.source_dir, "**") : f if !contains(var.exclude_files, f)]
+  types = {
     html = "text/html; charset=utf-8"
     css  = "text/css; charset=utf-8"
     js   = "application/javascript; charset=utf-8"
@@ -15,25 +13,18 @@ locals {
     ico  = "image/x-icon"
     json = "application/json"
   }
-  # адреса, которые сайт берёт из assets/config.js
-  site_settings = {
-    API_URL           = trimsuffix(aws_lambda_function_url.api.function_url, "/")
-    REGISTER_URL      = local.register_url
-    ACCOUNT_API_URL   = local.account_api_url
-    COGNITO_REGION    = var.aws_region
-    COGNITO_CLIENT_ID = aws_cognito_user_pool_client.site.id
-  }
-  site_config_raw = file("${local.site_dir}/assets/config.js")
-  site_config = replace(replace(replace(replace(replace(local.site_config_raw,
-    "/API_URL: \"[^\"]*\"/", "API_URL: \"${local.site_settings.API_URL}\""),
-    "/REGISTER_URL: \"[^\"]*\"/", "REGISTER_URL: \"${local.site_settings.REGISTER_URL}\""),
-    "/ACCOUNT_API_URL: \"[^\"]*\"/", "ACCOUNT_API_URL: \"${local.site_settings.ACCOUNT_API_URL}\""),
-    "/COGNITO_REGION: \"[^\"]*\"/", "COGNITO_REGION: \"${local.site_settings.COGNITO_REGION}\""),
-  "/COGNITO_CLIENT_ID: \"[^\"]*\"/", "COGNITO_CLIENT_ID: \"${local.site_settings.COGNITO_CLIENT_ID}\"")
+  config_path = "assets/config.js"
+  config_raw  = file("${var.source_dir}/${local.config_path}")
+  config = replace(replace(replace(replace(replace(local.config_raw,
+    "/API_URL: \"[^\"]*\"/", "API_URL: \"${var.settings.API_URL}\""),
+    "/REGISTER_URL: \"[^\"]*\"/", "REGISTER_URL: \"${var.settings.REGISTER_URL}\""),
+    "/ACCOUNT_API_URL: \"[^\"]*\"/", "ACCOUNT_API_URL: \"${var.settings.ACCOUNT_API_URL}\""),
+    "/COGNITO_REGION: \"[^\"]*\"/", "COGNITO_REGION: \"${var.settings.COGNITO_REGION}\""),
+  "/COGNITO_CLIENT_ID: \"[^\"]*\"/", "COGNITO_CLIENT_ID: \"${var.settings.COGNITO_CLIENT_ID}\"")
 }
 
 resource "aws_s3_bucket" "site" {
-  bucket = var.site_bucket_name
+  bucket = var.bucket_name
 }
 
 resource "aws_s3_bucket_website_configuration" "site" {
@@ -70,13 +61,13 @@ resource "aws_s3_bucket_policy" "site" {
 }
 
 resource "aws_s3_object" "site" {
-  for_each      = toset(local.site_files)
+  for_each      = toset(local.files)
   bucket        = aws_s3_bucket.site.id
   key           = each.value
-  content       = each.value == "assets/config.js" ? local.site_config : null
-  source        = each.value == "assets/config.js" ? null : "${local.site_dir}/${each.value}"
-  etag          = each.value == "assets/config.js" ? md5(local.site_config) : filemd5("${local.site_dir}/${each.value}")
-  content_type  = lookup(local.site_types, reverse(split(".", each.value))[0], "application/octet-stream")
+  content       = each.value == local.config_path ? local.config : null
+  source        = each.value == local.config_path ? null : "${var.source_dir}/${each.value}"
+  etag          = each.value == local.config_path ? md5(local.config) : filemd5("${var.source_dir}/${each.value}")
+  content_type  = lookup(local.types, reverse(split(".", each.value))[0], "application/octet-stream")
   cache_control = "no-cache"
 }
 
@@ -84,9 +75,9 @@ resource "aws_s3_object" "site" {
 
 resource "aws_cloudfront_distribution" "site" {
   enabled             = true
-  comment             = "Kezekshi website"
+  comment             = var.description
   default_root_object = "index.html"
-  price_class         = "PriceClass_100"
+  price_class         = var.price_class
 
   origin {
     origin_id   = "s3-website"

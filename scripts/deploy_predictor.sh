@@ -49,10 +49,10 @@ aws lambda get-function-configuration --function-name "$ANALYZER" --query Enviro
 python3 - "$WORK/analyzer_env.json" "$WORK/env.json" "$TABLE" "$SERVERS_TABLE" <<'EOF'
 import json, sys
 src = json.load(open(sys.argv[1])) or {}
-env = {k: src[k] for k in ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID") if src.get(k)}
+env = {k: src[k] for k in ("TELEGRAM_TOKEN_PARAM", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID") if src.get(k)}
 env.update(PREDICTIONS_TABLE=sys.argv[3], SERVERS_TABLE=sys.argv[4], METRICS_NAMESPACE="Kezekshi",
            FORECAST_NAMESPACE="Kezekshi/Forecast")
-print("   Telegram:", "найден" if "TELEGRAM_BOT_TOKEN" in env else "НЕ найден, предупреждения не будут уходить")
+print("   Telegram:", "найден" if {"TELEGRAM_TOKEN_PARAM", "TELEGRAM_BOT_TOKEN"} & env.keys() else "НЕ найден, предупреждения не будут уходить")
 json.dump({"Variables": env}, open(sys.argv[2], "w"))
 EOF
 

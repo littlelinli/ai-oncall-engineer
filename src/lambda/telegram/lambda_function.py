@@ -22,9 +22,29 @@ from boto3.dynamodb.conditions import Attr
 DDB = boto3.resource("dynamodb")
 USERS = DDB.Table(os.environ["USERS_TABLE"])
 SERVERS = DDB.Table(os.environ["SERVERS_TABLE"])
-TOKEN = os.environ.get("TELEGRAM_BOT_TOKEN", "")
 SECRET = os.environ.get("WEBHOOK_SECRET", "")
 SITE = os.environ.get("SITE_URL", "").rstrip("/")
+
+
+_telegram_token = None
+
+
+def telegram_token():
+    """Токен бота из SSM Parameter Store (SecureString, имя в TELEGRAM_TOKEN_PARAM).
+    Читается один раз на холодный старт. TELEGRAM_BOT_TOKEN оставлен для запуска без AWS."""
+    global _telegram_token
+    if _telegram_token is None:
+        name = os.environ.get("TELEGRAM_TOKEN_PARAM")
+        if not name:
+            _telegram_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        else:
+            try:
+                resp = boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)
+                _telegram_token = resp["Parameter"]["Value"]
+            except Exception as e:  # нет прав или параметра: попробуем снова при следующем вызове
+                print(f"SSM: не удалось прочитать токен Telegram: {e}")
+                return ""
+    return _telegram_token
 
 TEXT = {
     "help": {
@@ -87,7 +107,7 @@ def keyboard(lang):
 
 def tg(method, **body):
     req = urllib.request.Request(
-        f"https://api.telegram.org/bot{TOKEN}/{method}",
+        f"https://api.telegram.org/bot{telegram_token()}/{method}",
         data=json.dumps(body).encode(),
         headers={"Content-Type": "application/json"})
     urllib.request.urlopen(req, timeout=10).read()

@@ -34,6 +34,27 @@ WARN_COOLDOWN = int(os.environ.get("WARN_COOLDOWN", "3600"))
 TTL_DAYS = int(os.environ.get("TTL_DAYS", "30"))
 ML_FUNCTION = os.environ.get("ML_FUNCTION", "")
 LAMBDA = boto3.client("lambda") if ML_FUNCTION else None
+
+
+_telegram_token = None
+
+
+def telegram_token():
+    """Токен бота из SSM Parameter Store (SecureString, имя в TELEGRAM_TOKEN_PARAM).
+    Читается один раз на холодный старт. TELEGRAM_BOT_TOKEN оставлен для запуска без AWS."""
+    global _telegram_token
+    if _telegram_token is None:
+        name = os.environ.get("TELEGRAM_TOKEN_PARAM")
+        if not name:
+            _telegram_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+        else:
+            try:
+                resp = boto3.client("ssm").get_parameter(Name=name, WithDecryption=True)
+                _telegram_token = resp["Parameter"]["Value"]
+            except Exception as e:  # нет прав или параметра: попробуем снова при следующем вызове
+                print(f"SSM: не удалось прочитать токен Telegram: {e}")
+                return ""
+    return _telegram_token
 LANGS = [x.strip() for x in os.environ.get("MESSAGE_LANGS", "ru,en").split(",") if x.strip() in ("ru", "en")] \
     or ["ru"]
 
@@ -207,7 +228,7 @@ def site_button(langs):
 
 
 def send_telegram(text, chat_id, buttons=None):
-    token = os.environ.get("TELEGRAM_BOT_TOKEN")
+    token = telegram_token()
     if not token or not chat_id:
         print("Telegram не настроен, пропускаю")
         return
