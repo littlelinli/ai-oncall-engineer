@@ -1,50 +1,82 @@
-# AI On-Call Engineer
+# Kezekshi: ИИ-дежурный для облачных серверов
 
-An AI that reads your cloud logs and explains what went wrong, so nobody has to wake up at 3 AM.
+Kezekshi (каз. кезекші, «дежурный») следит за серверами вместо дежурного инженера.
+Он предупреждает о перегрузке заранее, а когда что-то сломалось, присылает в Telegram и на почту
+понятное объяснение: что случилось, вероятная причина и что сделать. Все модели работают
+в нашем аккаунте AWS, внешние ИИ-API не используются.
 
-**Team:** Urazova A, Rudkovskaya A, Lilizov R, Kemelkhan A
+**Команда:** Лилизов Ренат, Рудковская Арина, Кемелхан Алихан, Уразова Алина
 
-## Idea
+## Как это работает
 
-A demo web app runs on AWS. When something breaks (high CPU, many HTTP 500 errors), a CloudWatch alarm starts the system. A Lambda function collects the recent logs and metrics, sends them to the Gemini API, and gets back a short incident report: what happened, the likely root cause, and what to do. The report is saved and sent by email.
-
-## Architecture
-
-```
-EC2 demo app -> CloudWatch (logs, metrics, alarm) -> EventBridge -> Lambda + Gemini
-                                                                      |
-                                                  DynamoDB (history) + S3 (reports) + SNS (email)
-```
-
-More details: [docs/architecture.md](docs/architecture.md)
-
-## AWS services
-
-EC2, VPC and Security Groups, CloudWatch, EventBridge, Lambda, DynamoDB, S3, SNS, IAM, SSM Parameter Store
-
-## Repository structure
-
-```
-terraform/   infrastructure as code (bootstrap/ for the state bucket, envs/)
-src/         Lambda code and the demo app
-scripts/     demo-up.sh and demo-down.sh
-docs/        architecture and setup guide
+```mermaid
+flowchart LR
+    A[Агент на сервере] -->|метрики раз в минуту| B[API Gateway + Lambda ingest]
+    B --> C[CloudWatch]
+    C -->|аларм| D[EventBridge]
+    D --> E[Lambda incident-analyzer]
+    E --> F[Свои модели:<br/>прогноз ONNX, LLM Qwen2.5]
+    E --> G[(DynamoDB)]
+    E --> H[Telegram и почта]
+    G --> I[Сайт и личный кабинет<br/>CloudFront + S3 + Cognito]
 ```
 
-## Status
+1. **Агент** на сервере раз в минуту отправляет CPU, память, диск, ошибки из логов и проверку приложения.
+2. **CloudWatch** хранит метрики, по ним срабатывают алармы (CPU, память, диск, ошибки, сервер пропал и др.).
+3. **Анализатор** по аларму собирает метрики и логи, определяет причину по правилам и ML,
+   своя **LLM** (Qwen2.5-1.5B в Lambda) переписывает причину живым языком.
+4. **Прогноз** раз в 5 минут предсказывает метрики на 15/30/60 минут и предупреждает до аларма.
+5. **Сайт** с личным кабинетом: подключение серверов, графики, инциденты, привязка Telegram.
 
-- [x] Idea and architecture design
-- [x] Network and EC2 (Terraform)
-- [ ] CloudWatch alarms and EventBridge
-- [ ] Lambda + Gemini integration
-- [ ] DynamoDB (table created), S3 and SNS
-- [ ] Dashboard
-- [ ] Cost analysis and final documentation
+Подробно: [docs/architecture.md](docs/architecture.md) (схема, поток данных, последовательность, безопасность).
 
-## Quick start
+## Сервисы AWS
 
-See [docs/setup-guide.md](docs/setup-guide.md).
+VPC, EC2, CloudWatch, EventBridge, Lambda (9 функций), API Gateway, Cognito, DynamoDB, S3, CloudFront,
+ECR, SNS, SSM (Parameter Store, Session Manager), IAM, AWS Budgets.
 
-## Cost
+## Структура репозитория
 
-The project is designed to stay inside the AWS free tier. The whole stack can be created and destroyed with Terraform.
+```
+terraform/   инфраструктура: модули, окружения dev/prod, bootstrap для state (см. terraform/README.md)
+src/
+  lambda/    код Lambda: ingest, register, incident_processor, predictor, account, telegram, api
+  ml/        нейросети в ONNX (Lambda kezekshi-ml)
+  llm/       своя LLM через llama.cpp (Lambda kezekshi-llm)
+  agent/     агент для серверов и установщик install.sh
+  dashboard/ сайт и личный кабинет
+sim/         ShopSim: демо-магазин с трафиком, сбоями и сбором датасета
+ml/llm/      генератор датасета и ноутбук дообучения LLM (QLoRA)
+scripts/     demo-up, demo-down и служебные скрипты развёртывания
+docs/        документация
+```
+
+## Документация
+
+| Документ | О чём |
+|---|---|
+| [docs/architecture.md](docs/architecture.md) | архитектура, поток данных, диаграмма последовательности, безопасность |
+| [docs/setup-guide.md](docs/setup-guide.md) | развёртывание с нуля до работающего сайта |
+| [docs/monitoring.md](docs/monitoring.md) | какие алармы и метрики настроены |
+| [docs/troubleshooting.md](docs/troubleshooting.md) | типовые проблемы и решения |
+| [docs/cost.md](docs/cost.md) | стоимость, бесплатные лимиты, прогноз на 100 и 1000 серверов |
+| [docs/migration.md](docs/migration.md) | переезд на новый аккаунт (prod) |
+| [docs/demo-script.md](docs/demo-script.md) | сценарий демонстрации на 10 минут |
+| [terraform/README.md](terraform/README.md) | модули Terraform, их входы и выходы |
+
+## Быстрый старт
+
+```bash
+cd terraform
+cp envs/dev.tfvars.example envs/dev.tfvars   # вписать токен бота и почты
+terraform init
+terraform apply -var-file=envs/dev.tfvars
+terraform output site_url
+```
+
+Полная инструкция: [docs/setup-guide.md](docs/setup-guide.md).
+
+## Стоимость
+
+Платформа без демо-сервера ≈ $1,2 в месяц, с демо-сервером ≈ $14,9, плюс ≈ $2,5 за каждый
+подключённый сервер (почти всё это метрики CloudWatch). Подробно: [docs/cost.md](docs/cost.md).
