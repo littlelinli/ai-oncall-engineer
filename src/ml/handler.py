@@ -116,23 +116,87 @@ def task_anomaly(series):
             "anomaly_score": round(score, 4), "is_anomaly": score > thr, "threshold": thr}
 
 
+from abc import ABC, abstractmethod
+
+
+class TaskProcessor(ABC):
+    """Common interface for ML task processors."""
+
+    @abstractmethod
+    def process(self, series):
+        pass
+
+
+class ForecastProcessor(TaskProcessor):
+    def process(self, series):
+        return task_forecast(series)
+
+
+class CauseProcessor(TaskProcessor):
+    def process(self, series):
+        return task_cause(series)
+
+
+class AnomalyProcessor(TaskProcessor):
+    def process(self, series):
+        return task_anomaly(series)
+
+
+class TaskProcessorFactory(ABC):
+    """Abstract Creator."""
+
+    @abstractmethod
+    def create_processor(self):
+        pass
+
+    def execute(self, series):
+        processor = self.create_processor()
+        return processor.process(series)
+
+
+class ForecastFactory(TaskProcessorFactory):
+    def create_processor(self):
+        return ForecastProcessor()
+
+
+class CauseFactory(TaskProcessorFactory):
+    def create_processor(self):
+        return CauseProcessor()
+
+
+class AnomalyFactory(TaskProcessorFactory):
+    def create_processor(self):
+        return AnomalyProcessor()
+
+
+
 def handler(event, context=None):
     task = (event or {}).get("task")
     series = (event or {}).get("series") or {}
+
     if task == "info":
         info = {}
         for name in ("forecast", "cause", "anomaly"):
             m = load(name)
             info[name] = m[1].get("version", "unknown") if m else None
+
         return {"available": True, "models": info}
+
+    factories = {
+        "forecast": ForecastFactory,
+        "cause": CauseFactory,
+        "anomaly": AnomalyFactory,
+    }
+
+    factory_class = factories.get(task)
+
+    if factory_class is None:
+        return {"available": False, "error": f"unknown task {task!r}"}
+
     try:
-        if task == "forecast":
-            return task_forecast(series)
-        if task == "cause":
-            return task_cause(series)
-        if task == "anomaly":
-            return task_anomaly(series)
-    except Exception as e:  # плохая модель не должна ронять прогноз: вызывающий возьмёт свою
+        factory = factory_class()
+        return factory.execute(series)
+
+    except Exception as e:
         print(f"ERROR {task}: {e!r}")
         return {"available": False, "error": str(e)}
-    return {"available": False, "error": f"unknown task {task!r}"}
